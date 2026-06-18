@@ -1,0 +1,50 @@
+# PhysFuzz config: gym 12-DoF legs-only policy.
+#
+# Observation layout (obs_mode = "12dof", num_obs = 47):
+#   single frame, no history; the policy is an MLP.
+#
+#   total dim = 47 (all float32)
+#   [0:3]    omega         angular velocity (body frame) x ang_vel_scale (0.25)
+#   [3:6]    gravity_vec   projected gravity (from base quaternion)
+#   [6:9]    cmd           velocity command x cmd_scale ([2.0, 2.0, 0.25])
+#   [9:21]   q_rel         joint position (q - default_angles) x dof_pos_scale (1.0)
+#   [21:33]  dq_scaled     joint velocity x dof_vel_scale (0.05)
+#   [33:45]  last_action   previous action
+#   [45:47]  phase         [sin(2 pi phase), cos(2 pi phase)], period 0.8s
+#
+# Joint order: SDK order == policy order (no joint_ids_map).
+# Action decode: target_q = action * action_scale (0.25) + default_angles
+
+policy_path: "../resources/policies/g1/gym.pt"
+xml_path: "../resources/robots/g1/scene_12dof.xml"
+
+# Total simulation time
+simulation_duration: 60.0
+# Simulation timestep
+simulation_dt: 0.002
+# Controller decimation: simulation_dt * control_decimation = 0.02s (50Hz)
+control_decimation: 10
+
+kps: [100, 100, 100, 150, 40, 40, 100, 100, 100, 150, 40, 40]
+kds: [2, 2, 2, 4, 2, 2, 2, 2, 2, 4, 2, 2]
+
+default_angles: [-0.1,  0.0,  0.0,  0.3, -0.2, 0.0,
+                 -0.1,  0.0,  0.0,  0.3, -0.2, 0.0]
+
+ang_vel_scale: 0.25
+dof_pos_scale: 1.0
+dof_vel_scale: 0.05
+action_scale: 0.25
+cmd_scale: [2.0, 2.0, 0.25]
+num_actions: 12
+num_obs: 47
+
+cmd_init: [1.0, 0, 0]
+
+# Static-mode initialization: teleport (direct joint injection + base_z alignment
+# + short PD settle). Reaches Q_mut exactly (q_err=0) in ~0.4s.
+
+use_teleport_init: true
+teleport_settle_steps: 20
+teleport_settle_kp_scale: 1.0
+teleport_settle_kd_scale: 2.0

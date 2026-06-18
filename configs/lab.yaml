@@ -1,0 +1,123 @@
+# PhysFuzz config: Unitree G1 29-DoF rl_lab policy.
+#
+# Observation layout (obs_mode = "rl_lab", num_obs = 480, history_length = 5):
+#   single frame = 96 dims, the policy is an LSTM with per-term history.
+#
+#   base_ang_vel (3)      x ang_vel_scale (0.25)
+#   projected_gravity (3) x 1.0
+#   velocity_commands (3) x 1.0
+#   joint_pos_rel (29)    x 1.0    (q[SDK_TO_POLICY] - DEFAULT_ANGLES_POLICY_29)
+#   joint_vel_rel (29)    x dof_vel_scale (0.05)
+#   last_action (29)      x 1.0
+#
+# Each term is buffered in its own deque (length 5 frames) and unrolled in
+# time order (oldest to newest):
+#   [0:15]    base_ang_vel history (3 x 5)
+#   [15:30]   projected_gravity history (3 x 5)
+#   [30:45]   velocity_commands history (3 x 5)
+#   [45:190]  joint_pos_rel history (29 x 5)
+#   [190:335] joint_vel_rel history (29 x 5)
+#   [335:480] last_action history (29 x 5)
+#
+# Joint order: SDK -> Policy via SDK_TO_POLICY (differs from mjlab).
+# Action decode: target_q_policy = action * action_scale (0.25) + OFFSET_29
+#                target_q_sdk    = target_q_policy[POLICY_TO_SDK]
+
+xml_path: "../resources/robots/g1/scene_29dof.xml"
+policy_path: "../resources/policies/g1/lab_g1-deploy_mujoco.pt"
+
+# Simulation parameters
+simulation_duration: 60.0     # Total simulation time (seconds)
+simulation_dt: 0.001          # Physics timestep (1ms = 1000Hz)
+control_decimation: 20        # Policy inference every N physics steps (20ms = 50Hz)
+
+# Joint configuration (29 DoF). Must be at the root level for the loader to
+# detect num_joints = 29.
+default_joint_pos: [
+  -0.1, 0.0, 0.0, 0.3, -0.2, 0.0,
+  -0.1, 0.0, 0.0, 0.3, -0.2, 0.0,
+  0.0, 0.0, 0.0,
+  0.3, 0.25, 0.0, 0.97,  0.15, 0.0, 0.0,
+  0.3, -0.25, 0.0, 0.97, -0.15, 0.0, 0.0
+]
+
+kps: [
+  100.0, 100.0, 100.0, 150.0, 40.0, 40.0,
+  100.0, 100.0, 100.0, 150.0, 40.0, 40.0,
+  200.0, 40.0, 40.0,
+  40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0,
+  40.0, 40.0, 40.0, 40.0, 40.0, 40.0, 40.0
+]
+
+kds: [
+  2.0, 2.0, 2.0, 4.0, 2.0, 2.0,
+  2.0, 2.0, 2.0, 4.0, 2.0, 2.0,
+  5.0, 5.0, 5.0,
+  1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+  1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0
+]
+
+# Joint mapping (policy order -> simulation order)
+joint_ids_map: [0, 6, 12, 1, 7, 13, 2, 8, 14, 3, 9, 15, 22, 4, 10, 16, 23, 5, 11, 17, 24, 18, 25, 19, 26, 20, 27, 21, 28]
+
+# Action configuration
+actions:
+  JointPositionAction:
+    scale: 0.25
+    # If unset, offset defaults to default_joint_pos.
+
+# Command configuration
+commands:
+  base_velocity:
+    ranges:
+      lin_vel_x: [-0.5, 1.0]
+      lin_vel_y: [-0.3, 0.3]
+      ang_vel_z: [-0.2, 0.2]
+
+# Observation configuration. History length is 5 to match the policy's
+# 96 * 5 = 480 input size.
+observations:
+  base_ang_vel:
+    scale: 0.25
+    history_length: 5
+
+  projected_gravity:
+    scale: 1.0
+    history_length: 5
+
+  velocity_commands:
+    scale: 1.0
+    history_length: 5
+
+  joint_pos_rel:
+    scale: 1.0
+    history_length: 5
+
+  joint_vel_rel:
+    scale: 0.05
+    history_length: 5
+
+  last_action:
+    scale: 1.0
+    history_length: 5
+
+# Observation scaling parameters
+ang_vel_scale: 0.2   # Scale for angular velocity
+dof_vel_scale: 0.05  # Scale for joint velocities
+action_scale: 0.25   # Scale for action output
+
+# Velocity command (may be overridden at runtime)
+cmd_init: [1.0, 0, 0]  # [vx, vy, wz] - the robot walks forward
+
+# Dimensions
+num_actions: 29
+num_obs: 480
+history_length: 5
+
+# Static-mode initialization: teleport (direct joint injection + base_z alignment
+# + short PD settle). Reaches Q_mut exactly (q_err=0) in ~0.4s.
+
+use_teleport_init: true
+teleport_settle_steps: 20
+teleport_settle_kp_scale: 1.0
+teleport_settle_kd_scale: 2.0
